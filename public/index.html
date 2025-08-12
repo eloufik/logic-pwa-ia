@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Détectives de la Logique — Vercel + IA</title>
+  <meta name="description" content="Jeu éducatif de logique (FR, Québec) — PWA installable, hors ligne, génération d’énigmes via API Vercel.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#C1121F">
+  <style>
+    :root{ --primary:#C1121F; --text:#111; --bg:#fff; --muted:#f6f6f7; --card:#ffffff;
+           --ok:#2e7d32; --bad:#c62828; --shadow:0 10px 25px rgba(0,0,0,.08); --radius:18px; }
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,'Noto Sans',sans-serif;color:var(--text);background:linear-gradient(180deg,#ffffff,#fafafa)}
+    .container{max-width:1100px;margin:0 auto;padding:18px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:4px 0 14px}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:40px;height:40px;border-radius:12px;background:#C1121F;color:#fff;display:grid;place-items:center;font-weight:800;box-shadow:0 10px 25px rgba(0,0,0,.08)}
+    .title{font-weight:800;font-size:clamp(18px,3vw,26px)}
+    .subtitle{color:#444;font-size:13px;margin-top:2px}
+    .card{background:#ffffff;border-radius:18px;box-shadow:0 10px 25px rgba(0,0,0,.08);padding:16px}
+    .grid{display:grid;grid-template-columns:1.2fr .8fr;gap:12px}
+    @media(max-width:900px){.grid{grid-template-columns:1fr}}
+    .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+    button, .btn{border:none;cursor:pointer;border-radius:999px;padding:9px 14px;font-weight:700;background:#C1121F;color:#fff;box-shadow:0 10px 25px rgba(0,0,0,.08);transition:transform .05s ease}
+    button:active{transform:translateY(1px)}
+    .btn.secondary{background:#111;color:#fff}
+    .btn.ghost{background:#fff;color:#111;border:2px solid #222}
+    .pill{background:#f6f6f7;border-radius:999px;padding:6px 10px;font-weight:600}
+    .kpi{display:flex;gap:8px;flex-wrap:wrap}
+    .kpi .pill{display:flex;align-items:center;gap:6px}
+    .question{font-size:clamp(18px,2.2vw,22px);font-weight:800}
+    .choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+    @media(max-width:520px){.choices{grid-template-columns:1fr}}
+    .choice{border:2px solid #ddd;background:#fff;border-radius:14px;padding:10px;cursor:pointer;font-weight:700;box-shadow:0 10px 25px rgba(0,0,0,.08)}
+    .choice.correct{border-color:#2e7d32;outline:3px solid rgba(46,125,50,.12)}
+    .choice.wrong{border-color:#c62828;outline:3px solid rgba(198,40,40,.12)}
+    .feedback{margin-top:8px;font-weight:700}
+    .feedback.ok{color:#2e7d32} .feedback.bad{color:#c62828}
+    .small{font-size:13px;color:#444} .footer{margin-top:6px;font-size:12px;color:#555}
+    .hidden{display:none !important}
+    .progress{height:8px;background:#eee;border-radius:999px;overflow:hidden}
+    .progress > div{height:100%;background:#C1121F;width:0%}
+    .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+    .tag{font-size:12px;background:#f0f0f2;border-radius:999px;padding:4px 8px}
+    .pattern{font-size:22px;letter-spacing:2px}
+    .inline-input{display:flex;gap:8px;align-items:center;margin-top:10px}
+    input[type="text"]{width:100%;padding:9px 12px;border:2px solid #ddd;border-radius:12px;font-size:16px;background:#fff}
+    .two-col{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    @media(max-width:720px){.two-col{grid-template-columns:1fr}}
+    .note{font-size:12px;color:#555}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">DL</div>
+        <div>
+          <div class="title">Détectives de la Logique — Vercel + IA</div>
+          <div class="subtitle">PWA installable — Génération d’énigmes via /api/generate</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="btnStart">Nouvelle partie</button>
+        <button id="btnAdd" class="btn secondary">+ Ajouter</button>
+        <a class="btn ghost" id="btnExport" download="enigmes.json">Exporter</a>
+      </div>
+    </header>
+
+    <div class="grid">
+      <main class="card" id="game">
+        <div class="kpi">
+          <div class="pill">Score: <span id="score">0</span></div>
+          <div class="pill">Question: <span id="qIndex">0</span>/<span id="qTotal">0</span></div>
+          <div class="pill">Niveau: <span id="level">—</span></div>
+          <div class="pill"><span class="pill" id="badgeCat">—</span></div>
+        </div>
+
+        <div class="progress" style="margin:10px 0 12px 0;"><div id="bar"></div></div>
+
+        <div id="prompt" class="question">Appuyez sur « Nouvelle partie ».</div>
+        <div id="pattern" class="pattern hidden"></div>
+        <div id="choices" class="choices"></div>
+        <div id="inputWrap" class="inline-input hidden">
+          <input id="freeInput" type="text" placeholder="Écris ta réponse ici">
+          <button id="btnValidate">Valider</button>
+        </div>
+        <div id="feedback" class="feedback small"></div>
+        <div class="tags" id="tags"></div>
+      </main>
+
+      <aside class="card">
+        <h3 style="margin:0 0 8px 0">Générer des énigmes avec l’IA</h3>
+        <div class="two-col">
+          <div>
+            <label>Niveau</label>
+            <select id="aiLevel">
+              <option value="auto">Auto (mix 1-3)</option>
+              <option value="1">1 — Facile</option>
+              <option value="2">2 — Moyen</option>
+              <option value="3">3 — Difficile</option>
+            </select>
+          </div>
+          <div>
+            <label>Catégorie</label>
+            <select id="aiCat">
+              <option value="mix">Mix</option>
+              <option value="motif">Suites & motifs</option>
+              <option value="intrus">Intrus</option>
+              <option value="deduction">Déduction</option>
+              <option value="probleme">Problème</option>
+            </select>
+          </div>
+        </div>
+        <div class="two-col" style="margin-top:10px">
+          <div>
+            <label>Nombre d’énigmes</label>
+            <input id="aiCount" type="number" min="1" max="20" value="6" />
+          </div>
+          <div style="display:flex;align-items:flex-end">
+            <button id="btnAI" style="width:100%">Générer avec l’IA</button>
+          </div>
+        </div>
+        <div id="aiStatus" class="note" style="margin-top:8px"></div>
+        <h4 style="margin:14px 0 6px 0">Installer (Silk / iOS / Android)</h4>
+        <ol class="small">
+          <li>Ouvrez l’URL en HTTPS.</li>
+          <li>Menu (⋮) → <strong>Ajouter à l’écran d’accueil</strong>.</li>
+          <li>Ouvrez l’icône : fonctionne <strong>hors ligne</strong>.</li>
+        </ol>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
+      });
+    }
+
+    const bank = [
+      {type:"choice", level:1, cat:"motif", prompt:"Complète : 1, 2, 4, 8, …, 32", choices:["12","14","16","18"], answer:"16", tags:["x2","nombres"]},
+      {type:"choice", level:1, cat:"intrus", prompt:"Intrus ? 🍎 🍏 🍌 🍇", choices:["🍎","🍏","🍌","🍇"], answer:"🍌", tags:["catégories","fruit"]},
+      {type:"choice", level:1, cat:"deduction", prompt:"Animal à quatre pattes qui aboie :", choices:["Chat","Chien","Tortue","Vache"], answer:"Chien", tags:["indices"]},
+      {type:"input", level:1, cat:"probleme", prompt:"Léa a 5 billes rouges. Elle en donne 2. Combien reste-t-il ?", answer:"3", tags:["soustraction"]},
+      {type:"choice", level:2, cat:"intrus", prompt:"Trouve l'intrus : ◼️ 🔺 ⚪ 🧊", choices:["◼️","🔺","⚪","🧊"], answer:"🧊", tags:["2D vs 3D"]},
+      {type:"choice", level:3, cat:"intrus", prompt:"Intrus : 24, 36, 45, 48", choices:["24","36","45","48"], answer:"45", tags:["multiples de 12"]},
+      {type:"choice", level:2, cat:"motif", prompt:"Complète le motif : 🔺🔺⚪⚪🔺🔺⚪⚪ __", choices:["🔺","⚪","🔺🔺","⚪⚪"], answer:"🔺🔺", tags:["répétition"]},
+      {type:"choice", level:2, cat:"deduction", prompt:"Dans la boîte, il y a seulement des crayons bleus et rouges. J’en sors un crayon qui n’est pas bleu. Il est :", choices:["Vert","Rouge","Noir","On ne sait pas"], answer:"Rouge", tags:["logique"]},
+      {type:"input", level:2, cat:"probleme", prompt:"Une boîte contient 12 crayons. On en enlève 4 puis on en ajoute 3. Combien maintenant ?", answer:"11", tags:["addition","soustraction"]},
+      {type:"choice", level:3, cat:"motif", prompt:"Complète : 2, 5, 9, 14, …", choices:["18","19","20","21"], answer:"20", tags:["+3,+4,+5"]},
+      {type:"choice", level:3, cat:"deduction", prompt:"(Aïcha, Bilal, Chloé, Diego) — un sport chacun : foot, natation, vélo, ski. 1) Aïcha n’aime pas l’eau; 2) Bilal n’aime pas le froid; 3) Chloé n’aime pas courir. Qui aime la natation ?", choices:["Aïcha","Bilal","Chloé","Diego"], answer:"Diego", tags:["déduction"]},
+      {type:"input", level:3, cat:"probleme", prompt:"Pour finir un puzzle, il manque 15 pièces. Fatima en place 7 puis 5. Combien manque-t-il encore ?", answer:"3", tags:["étapes"]}
+    ];
+
+    let state = { deck: [], index: 0, score: 0, correctStreak: 0, level: 1 };
+
+    const el = id => document.getElementById(id);
+    const scoreEl = el("score"), qIndexEl = el("qIndex"), qTotalEl = el("qTotal"), levelEl = el("level");
+    const badgeCat = el("badgeCat"), promptEl = el("prompt"), patternEl = el("pattern"), choicesEl = el("choices");
+    const feedbackEl = el("feedback"), inputWrap = el("inputWrap"), inputEl = el("freeInput"), bar = el("bar"), tagsEl = el("tags");
+
+    function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] } return a }
+    function categoryLabel(cat){ return cat==="motif"?"Suites & motifs":cat==="intrus"?"Intrus":cat==="deduction"?"Déduction":"Problème"; }
+
+    function makeDeck(){
+      const byLevel = [1,2,3].map(l => shuffle(bank.filter(q=>q.level===l)));
+      const deck = [];
+      for(let round=0; round<4; round++){ for(let l=0; l<byLevel.length; l++){ if(byLevel[l][round]) deck.push(byLevel[l][round]); } }
+      return shuffle(deck);
+    }
+
+    function start(){ state.deck = makeDeck(); state.index = 0; state.score = 0; state.level = 1; state.correctStreak = 0; qTotalEl.textContent = state.deck.length; next(); }
+    function updateKPI(q){ scoreEl.textContent = state.score; qIndexEl.textContent = state.index+1; levelEl.textContent = state.level; badgeCat.textContent = categoryLabel(q.cat); bar.style.width = Math.round((state.index)/state.deck.length*100) + "%"; }
+
+    function renderQuestion(q){
+      promptEl.textContent = q.prompt;
+      feedbackEl.textContent = "";
+      patternEl.classList.toggle("hidden", !q.pattern);
+      patternEl.textContent = q.pattern || "";
+      tagsEl.innerHTML = "";
+      (q.tags||[]).forEach(t=>{ const span = document.createElement("span"); span.className="tag"; span.textContent=t; tagsEl.appendChild(span); });
+      choicesEl.innerHTML = ""; inputWrap.classList.add("hidden");
+
+      if(q.type==="choice"){
+        const shuffled = shuffle((q.choices||[]).slice());
+        shuffled.forEach(choice => {
+          const btn = document.createElement("button");
+          btn.className = "choice"; btn.textContent = choice;
+          btn.onclick = () => selectChoice(btn, choice, q.answer);
+          choicesEl.appendChild(btn);
+        });
+      } else { inputWrap.classList.remove("hidden"); inputEl.value = ""; }
+    }
+
+    function selectChoice(btn, choice, answer){
+      const correct = (""+choice).trim().toLowerCase() === (""+answer).trim().toLowerCase();
+      for(const c of choicesEl.children){ c.disabled=true }
+      if(correct){ btn.classList.add("correct"); good(); } else { btn.classList.add("wrong"); bad("Essaie encore ! Réponse : "+answer); }
+      setTimeout(next, 650);
+    }
+    document.getElementById("btnValidate").onclick = () => { const q = state.deck[state.index]; const val = (inputEl.value||"").trim(); if(!val){ inputEl.focus(); return } const correct = val.toLowerCase() === (""+q.answer).toLowerCase(); if(correct){ good() } else { bad("Réponse : "+q.answer) } setTimeout(next, 650); };
+
+    function good(){ state.score += 1; state.correctStreak += 1; feedbackEl.textContent = "Bravo !"; feedbackEl.className = "feedback ok"; if(state.correctStreak >= 3 && state.level < 3){ state.level += 1; state.correctStreak = 0; } }
+    function bad(msg){ state.correctStreak = 0; feedbackEl.textContent = msg || "Oups !"; feedbackEl.className = "feedback bad"; if(state.level > 1){ state.level -= 1; } }
+    function next(){ if(state.index >= state.deck.length){ end(); return; } const q = state.deck[state.index]; updateKPI(q); renderQuestion(q); state.index += 1; }
+    function end(){ bar.style.width = "100%"; promptEl.innerHTML = "Partie terminée ! Score final : <strong>"+state.score+"</strong> / "+state.deck.length; choicesEl.innerHTML = ""; inputWrap.classList.add("hidden"); feedbackEl.textContent = "Clique sur « Nouvelle partie » pour rejouer."; tagsEl.innerHTML = ""; badgeCat.textContent = "—"; levelEl.textContent = "—"; qIndexEl.textContent = state.deck.length; }
+
+    function exportBank(){
+      const data = JSON.stringify(bank, null, 2);
+      const blob = new Blob([data], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const link = document.getElementById("btnExport");
+      link.href = url; link.textContent = "Exporter ("+bank.length+")";
+    }
+    exportBank();
+
+    document.getElementById("btnStart").onclick = start;
+    document.getElementById("btnAdd").onclick = () => {
+      const type = prompt("Type (choice/input) :", "choice"); if(!type) return;
+      const level = Number(prompt("Niveau (1,2,3) :", "1"));
+      const cat = prompt("Catégorie (motif/intrus/deduction/probleme) :", "motif");
+      const promptTxt = prompt("Énoncé :", "Complète : 3, 6, 9, …");
+      const answer = prompt("Réponse correcte :", "12");
+      let item = {type, level, cat, prompt: promptTxt, answer};
+      if(type === "choice"){ const choices = prompt("Choix (inclure la bonne réponse) séparés par des virgules :", "6,9,12,15"); item.choices = choices.split(",").map(s=>s.trim()); }
+      bank.push(item); alert("Énigme ajoutée ! Total : "+bank.length); exportBank();
+    };
+
+    async function generateWithAI(){
+      const count = Math.min(Math.max(parseInt(document.getElementById('aiCount').value||'6',10),1),20);
+      const levelSel = document.getElementById('aiLevel').value;
+      const catSel = document.getElementById('aiCat').value;
+      const status = document.getElementById('aiStatus');
+      status.textContent = "Génération en cours…";
+      try{
+        const resp = await fetch("/api/generate", {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({count, level: levelSel, cat: catSel})
+        });
+        if(!resp.ok){ throw new Error("Erreur serveur ("+resp.status+")"); }
+        const data = await resp.json();
+        if(!Array.isArray(data)){ throw new Error("Réponse inattendue"); }
+        let added = 0;
+        for(const q of data){
+          if(!q || !q.type || !q.prompt || !q.answer || !q.cat || !q.level){ continue; }
+          if(q.type==="choice" && (!q.choices || !Array.isArray(q.choices) || q.choices.length<2)){ continue; }
+          bank.push(q); added++;
+        }
+        exportBank();
+        status.textContent = "Ajouté(s) : "+added+" énigme(s). Lancez une nouvelle partie !";
+      }catch(e){
+        status.textContent = "Échec : "+e.message+" — Vérifiez la clé API côté serveur.";
+      }
+    }
+    document.addEventListener('DOMContentLoaded', ()=>{
+      document.getElementById("btnAI").addEventListener('click', generateWithAI);
+    });
+  </script>
+
+  <script>
+    const aside = document.querySelector('aside.card');
+    const btn = document.createElement('button'); btn.id='btnAI'; btn.textContent='Générer avec l’IA'; btn.className='btn'; aside.appendChild(btn);
+    const status = document.createElement('div'); status.id='aiStatus'; status.className='note'; aside.appendChild(status);
+  </script>
+</body>
+</html>
